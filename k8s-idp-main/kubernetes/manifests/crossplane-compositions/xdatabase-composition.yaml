@@ -1,0 +1,102 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: xdatabase.k8s-idp.example.org
+  labels:
+    provider: gcp
+    resource: sql
+spec:
+  compositeTypeRef:
+    apiVersion: k8s-idp.example.org/v1alpha1
+    kind: XDatabase
+
+  environment:
+    environmentConfigs:
+      - type: Reference
+        ref:
+          name: gcp-platform
+
+  resources:
+    - name: sql-instance
+      base:
+        apiVersion: sql.gcp.upbound.io/v1beta1
+        kind: DatabaseInstance
+        spec:
+          forProvider:
+            labels:
+              managed-by: crossplane
+              resource-type: database
+            region: us-central1
+            databaseVersion: POSTGRES_15
+            settings:
+              - tier: db-custom-1-3840
+                diskSize: 20
+                diskType: PD_SSD
+                availabilityType: ZONAL
+                backupConfiguration:
+                  - enabled: true
+            # rootPassword: Vault/ESO Secret으로 주입 필요 — base에 하드코딩 금지
+            deletionProtection: false
+          providerConfigRef:
+            name: default
+      patches:
+        - fromFieldPath: spec.name
+          toFieldPath: metadata.annotations[crossplane.io/external-name]
+          policy:
+            fromFieldPath: Required
+
+        - fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+          policy:
+            fromFieldPath: Optional
+
+        - fromFieldPath: spec.databaseVersion
+          toFieldPath: spec.forProvider.databaseVersion
+          policy:
+            fromFieldPath: Optional
+
+        - fromFieldPath: spec.tier
+          toFieldPath: spec.forProvider.settings[0].tier
+          policy:
+            fromFieldPath: Optional
+
+        - fromFieldPath: spec.diskSize
+          toFieldPath: spec.forProvider.settings[0].diskSize
+          policy:
+            fromFieldPath: Optional
+
+        # ── FinOps 라벨 ───────────────────────────────────────
+        - fromFieldPath: spec.name
+          toFieldPath: spec.forProvider.labels[name]
+          policy:
+            fromFieldPath: Required
+
+        - fromFieldPath: metadata.labels[cost-center]
+          toFieldPath: spec.forProvider.labels[cost-center]
+          policy:
+            fromFieldPath: Required
+
+        - fromFieldPath: metadata.labels[owner]
+          toFieldPath: spec.forProvider.labels[owner]
+          policy:
+            fromFieldPath: Required
+
+        - fromFieldPath: metadata.labels[lifecycle-tier]
+          toFieldPath: spec.forProvider.labels[lifecycle-tier]
+          policy:
+            fromFieldPath: Optional
+
+        - fromFieldPath: metadata.labels[expires-at]
+          toFieldPath: spec.forProvider.labels[expires-at]
+          policy:
+            fromFieldPath: Optional
+
+        - fromFieldPath: metadata.labels[backstage.io/kubernetes-id]
+          toFieldPath: spec.forProvider.labels[backstage-kubernetes-id]
+          policy:
+            fromFieldPath: Optional
+
+        - fromFieldPath: metadata.labels[app.kubernetes.io/name]
+          toFieldPath: spec.forProvider.labels[app-name]
+          policy:
+            fromFieldPath: Optional

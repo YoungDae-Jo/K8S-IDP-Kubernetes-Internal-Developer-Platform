@@ -1,0 +1,96 @@
+{# ── 사용자 수 → 서버 크기(serverSize) 자동 결정 ─────────────── #}
+{%- if values.expectedUsers === 'solo' -%}
+  {%- set serverSize = 'small' -%}
+{%- elif values.expectedUsers === 'team' -%}
+  {%- set serverSize = 'medium' -%}
+{%- elif values.expectedUsers === 'service' -%}
+  {%- set serverSize = 'medium' -%}
+{%- elif values.expectedUsers === 'scale' -%}
+  {%- set serverSize = 'large' -%}
+{%- else -%}
+  {%- set serverSize = 'medium' -%}
+{%- endif -%}
+{# ────────────────────────────────────────────────────────── #}
+
+{% if values.cloudProvider === 'aws' %}
+apiVersion: k8s-idp.example.org/v1alpha1
+kind: EC2Instance
+metadata:
+  name: {{ values.componentName }}
+  namespace: {{ values.namespace }}
+  labels:
+    app.kubernetes.io/name: {{ values.componentName }}
+    backstage.io/kubernetes-id: {{ values.componentName }}
+    owner: {{ values.owner }}
+    cost-center: {{ values.costCenter }}
+    lifecycle-tier: {{ values.lifecycleTier }}
+    expires-at: "{{ values.expiresAt }}"
+spec:
+  name: {{ values.componentName }}
+  region: ap-northeast-2
+  {%- if serverSize === 'small' %}
+  instanceType: t3.small
+  {%- elif serverSize === 'medium' %}
+  instanceType: t3.medium
+  {%- else %}
+  instanceType: t3.xlarge
+  {%- endif %}
+  diskSize: {{ values.diskSize }}
+  providerConfigRef:
+    name: default
+
+{% elif values.cloudProvider === 'azure' %}
+apiVersion: k8s-idp.example.org/v1alpha1
+kind: AzureVM
+metadata:
+  name: {{ values.componentName }}
+  namespace: {{ values.namespace }}
+  labels:
+    app.kubernetes.io/name: {{ values.componentName }}
+    backstage.io/kubernetes-id: {{ values.componentName }}
+    owner: {{ values.owner }}
+    cost-center: {{ values.costCenter }}
+    lifecycle-tier: {{ values.lifecycleTier }}
+    expires-at: "{{ values.expiresAt }}"
+spec:
+  resourceGroupName: {{ values.resourceGroupName }}
+  location: koreacentral
+  {%- if serverSize === 'small' %}
+  vmSize: Standard_B2s
+  {%- elif serverSize === 'medium' %}
+  vmSize: Standard_D2s_v3
+  {%- else %}
+  vmSize: Standard_D4s_v3
+  {%- endif %}
+  diskSizeGb: {{ values.diskSize }}
+  adminUsername: azureuser
+  providerConfigRef:
+    name: default
+
+{% else %}
+apiVersion: k8s-idp.example.org/v1alpha1
+kind: GCPInstance
+metadata:
+  name: {{ values.componentName }}
+  namespace: {{ values.namespace }}
+  labels:
+    app.kubernetes.io/name: {{ values.componentName }}
+    backstage.io/kubernetes-id: {{ values.componentName }}
+    owner: {{ values.owner }}
+    cost-center: {{ values.costCenter }}
+    lifecycle-tier: {{ values.lifecycleTier }}
+    expires-at: "{{ values.expiresAt }}"
+spec:
+  name: {{ values.componentName }}
+  region: us-central1
+  zone: us-central1-a
+  {%- if serverSize === 'small' %}
+  machineType: e2-small
+  {%- elif serverSize === 'medium' %}
+  machineType: e2-medium
+  {%- else %}
+  machineType: e2-standard-4
+  {%- endif %}
+  diskSize: {{ values.diskSize }}
+
+{% endif %}

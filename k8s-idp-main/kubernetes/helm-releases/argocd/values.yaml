@@ -1,0 +1,155 @@
+# ArgoCD Helm Values with Dex SSO
+global:
+  additionalLabels:
+    team: platform
+    owner: team-platform
+    cost-center: internal-platform
+    env: prod
+    system: gitops
+    service: argo
+
+# ArgoCD Configuration
+configs:
+  cm:
+    url: http://100.64.0.1:30081
+    accounts.ci: login
+    # Crossplane CRD conversion webhook 장애 시 ArgoCD 클러스터 캐시 hang 방지
+    resource.exclusions: |
+      - apiGroups:
+        - "*.upbound.io"
+        - "*.crossplane.io"
+        kinds:
+        - "*"
+        clusters:
+        - "*"
+    oidc.config: |
+      name: Dex
+      issuer: http://100.64.0.1:30556
+      clientID: argocd
+      clientSecret: $argocd-oidc-secret:oidc.clientSecret
+      requestedScopes:
+        - openid
+        - profile
+        - email
+        - groups
+
+  rbac:
+    policy.default: role:readonly
+    policy.csv: |
+      # GitHub teams (sydk-ktcloud org) → ArgoCD 역할 매핑
+      # Dex가 groups claim에 "sydk-ktcloud:<team>" 형식으로 포함
+      g, sydk-ktcloud:platform, role:admin
+      g, sydk-ktcloud:sre, role:admin
+      g, sydk-ktcloud:security, role:readonly
+      g, sydk-ktcloud:developer, role:readonly
+      g, sydk-ktcloud:finops, role:readonly
+      # 로컬 fallback (비상 접근용 - enablePasswordDB 비활성화 전까지 유지)
+      g, admin, role:admin
+      # CI/CD 전용 로컬 계정
+      p, role:ci, applications, sync, */*, allow
+      p, role:ci, applications, get, */*, allow
+      g, ci, role:ci
+
+# Server configuration
+server:
+  replicas: 3
+  extraArgs:
+    - --insecure
+  service:
+    type: NodePort
+    nodePortHttp: 30081
+  resources:
+    limits:
+      cpu: 200m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: argocd-server
+            topologyKey: kubernetes.io/hostname
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: argocd-server
+
+controller:
+  replicas: 3
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: argocd-application-controller
+            topologyKey: kubernetes.io/hostname
+
+repoServer:
+  replicas: 3
+  resources:
+    limits:
+      cpu: 200m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: argocd-repo-server
+            topologyKey: kubernetes.io/hostname
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: argocd-repo-server
+
+applicationSet:
+  replicas: 1
+  resources:
+    limits:
+      cpu: 200m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+# Disable Dex server (using external Dex)
+dex:
+  enabled: false
+
+redis:
+  enabled: true
+  resources:
+    limits:
+      cpu: 200m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+redis-ha:
+  enabled: false
